@@ -1,6 +1,1582 @@
-<!doctype html><html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>RAAS-Renal-Hemodynamics-Lab</title><link rel="stylesheet" href="styles.css"></head><body>
-<header><h1 id="ui-title">Simulador SRAA y Hemodinámica Renal</h1><p>Tecnósfera al servicio de la Biósfera. — La Paz Es El Camino. | <a href="https://github.com/amurlaniakea/RAAS-Renal-Hemodynamics-Lab" target="_blank" rel="noopener noreferrer">GitHub</a> <select id="lang"><option value="es">ES</option><option value="fr">FR</option><option value="en">EN</option></select> <button id="theme" type="button">Theme</button></p></header>
-<main><section class="card"><label id="lbl-vol" for="vol">Volemia (L)</label><input id="vol" type="range" min="2.5" max="6.5" step="0.05" value="5.0"><label id="lbl-na" for="na">Sodio plasmático (mEq/L)</label><input id="na" type="range" min="125" max="155" step="0.5" value="140">
-<label id="lbl-acei" for="acei">IECA</label><input id="acei" type="range" min="0" max="1" step="0.05" value="0"><label id="lbl-arb" for="arb">ARA-II</label><input id="arb" type="range" min="0" max="1" step="0.05" value="0"><label id="lbl-diu" for="diu">Diurético</label><input id="diu" type="range" min="0" max="1" step="0.05" value="0">
-<div class="row"><button id="btn-hem" type="button">Hemorragia (-1.2L)</button><button id="btn-deh" type="button">Deshidratación</button><button id="btn-rst" type="button">Restablecer</button></div></section><section class="card"><div id="kpis" class="kpis"></div><canvas id="chart-map"></canvas><canvas id="chart-gfr"></canvas></section></main>
-<footer><span>AGPL-3.0-or-later — Pedro Sordo Martínez</span><a href="https://dev.to/magopredator" target="_blank" rel="noopener noreferrer"><span style="color:#22c55e;">MagoPredator</span> <span style="color:#ef4444;">SPAIN</span></a></footer><script type="module" src="app.js"></script></body></html>
+<!-- SPDX-License-Identifier: AGPL-3.0-or-later -->
+<!-- Author: Pedro Sordo Martínez (MagoPredator / amurlaniakea) -->
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>RAAS-Renal-Hemodynamics-Lab | Medical Physiology & Clinical Pharmacology</title>
+  <style>
+    :root {
+      --bg-main: #050912;
+      --bg-card: #0c1322;
+      --bg-sub: #121b30;
+      --border: #1e2d4a;
+      --text-main: #f1f5f9;
+      --text-muted: #94a3b8;
+      --sky: #38bdf8;
+      --emerald: #34d399;
+      --amber: #fbbf24;
+      --rose: #fb7185;
+      --violet: #a78bfa;
+      --indigo: #818cf8;
+      --grid: rgba(148, 163, 184, 0.12);
+    }
+
+    [data-theme="light"] {
+      --bg-main: #f1f5f9;
+      --bg-card: #ffffff;
+      --bg-sub: #f8fafc;
+      --border: #cbd5e1;
+      --text-main: #0f172a;
+      --text-muted: #475569;
+      --sky: #0284c7;
+      --emerald: #059669;
+      --amber: #d97706;
+      --rose: #e11d48;
+      --violet: #7c3aed;
+      --indigo: #4f46e5;
+      --grid: rgba(15, 23, 42, 0.08);
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Inter, sans-serif;
+      background: var(--bg-main);
+      color: var(--text-main);
+      line-height: 1.45;
+      min-height: 100vh;
+      display: flex;
+      flex-direction: column;
+      transition: background 0.2s, color 0.2s;
+    }
+
+    .mono { font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace; }
+
+    header {
+      background: var(--bg-card);
+      border-bottom: 1px solid var(--border);
+      padding: 0.85rem 1.25rem;
+      position: sticky;
+      top: 0;
+      z-index: 40;
+    }
+
+    .header-inner {
+      max-width: 1440px;
+      margin: 0 auto;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 0.75rem;
+    }
+
+    .brand { display: flex; align-items: center; gap: 0.75rem; }
+
+    .logo-box {
+      width: 40px;
+      height: 40px;
+      border-radius: 10px;
+      background: linear-gradient(135deg, #0ea5e9, #10b981);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      color: #041018;
+      flex-shrink: 0;
+    }
+
+    .title-row { display: flex; align-items: center; gap: 0.5rem; flex-wrap: wrap; }
+    h1 { font-size: 1.05rem; font-weight: 700; letter-spacing: -0.01em; }
+    .badge {
+      font-size: 0.68rem;
+      padding: 0.15rem 0.5rem;
+      border-radius: 999px;
+      background: rgba(52, 211, 153, 0.14);
+      color: var(--emerald);
+      border: 1px solid rgba(52, 211, 153, 0.35);
+      font-weight: 600;
+    }
+
+    .motto { font-size: 0.75rem; color: var(--text-muted); font-style: italic; margin-top: 0.1rem; }
+
+    .toolbar { display: flex; align-items: center; gap: 0.45rem; flex-wrap: wrap; }
+
+    .btn, select.btn {
+      background: var(--bg-sub);
+      color: var(--text-main);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 0.4rem 0.65rem;
+      font-size: 0.75rem;
+      font-weight: 600;
+      cursor: pointer;
+      text-decoration: none;
+      display: inline-flex;
+      align-items: center;
+      gap: 0.35rem;
+      transition: border-color 0.15s, transform 0.1s;
+    }
+
+    .btn:hover { border-color: var(--sky); }
+    .btn:active { transform: translateY(1px); }
+    .btn-primary { background: var(--sky); color: #041018; border-color: var(--sky); }
+    .btn-export { border-color: rgba(52, 211, 153, 0.45); color: var(--emerald); }
+
+    main {
+      max-width: 1440px;
+      width: 100%;
+      margin: 0 auto;
+      padding: 1rem 1.25rem;
+      display: grid;
+      grid-template-columns: 350px 1fr;
+      gap: 1rem;
+      flex: 1;
+    }
+
+    @media (max-width: 1060px) {
+      main { grid-template-columns: 1fr; }
+    }
+
+    .card {
+      background: var(--bg-card);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 1rem;
+    }
+
+    .sub-card {
+      background: var(--bg-sub);
+      border: 1px solid var(--border);
+      border-radius: 9px;
+      padding: 0.7rem;
+    }
+
+    .sec-title {
+      font-size: 0.75rem;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+      color: var(--sky);
+      margin-bottom: 0.65rem;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+    }
+
+    .control-group { margin-bottom: 0.75rem; }
+    .control-header {
+      display: flex;
+      justify-content: space-between;
+      font-size: 0.76rem;
+      margin-bottom: 0.25rem;
+    }
+    .control-header label { font-weight: 500; }
+
+    input[type="range"] {
+      -webkit-appearance: none;
+      appearance: none;
+      width: 100%;
+      height: 5px;
+      background: var(--border);
+      border-radius: 999px;
+      outline: none;
+    }
+
+    input[type="range"]::-webkit-slider-thumb {
+      -webkit-appearance: none;
+      appearance: none;
+      width: 14px;
+      height: 14px;
+      border-radius: 50%;
+      background: var(--sky);
+      cursor: pointer;
+      border: 2px solid var(--bg-card);
+    }
+
+    .toggle-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 0.5rem 0.65rem;
+      background: var(--bg-sub);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      font-size: 0.76rem;
+      margin-top: 0.5rem;
+    }
+
+    .case-grid {
+      display: grid;
+      grid-template-columns: 1fr;
+      gap: 0.4rem;
+    }
+
+    .case-btn {
+      text-align: left;
+      padding: 0.5rem 0.65rem;
+      border-radius: 8px;
+      border: 1px solid var(--border);
+      background: var(--bg-sub);
+      color: var(--text-main);
+      font-size: 0.75rem;
+      font-weight: 600;
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      transition: all 0.15s;
+    }
+
+    .case-btn:hover { border-color: var(--sky); }
+    .case-btn.active {
+      border-color: var(--sky);
+      background: rgba(56, 189, 248, 0.12);
+    }
+
+    .kpi-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(128px, 1fr));
+      gap: 0.55rem;
+      margin-bottom: 1rem;
+    }
+
+    .kpi-box {
+      background: var(--bg-card);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 0.65rem 0.75rem;
+    }
+
+    .kpi-lbl { font-size: 0.68rem; color: var(--text-muted); font-weight: 600; }
+    .kpi-val { font-size: 1.05rem; font-weight: 700; margin: 0.15rem 0; }
+    .kpi-sub { font-size: 0.66rem; color: var(--text-muted); }
+
+    .viz-grid {
+      display: grid;
+      grid-template-columns: 1.15fr 0.85fr;
+      gap: 1rem;
+      margin-bottom: 1rem;
+    }
+
+    @media (max-width: 860px) {
+      .viz-grid { grid-template-columns: 1fr; }
+    }
+
+    .charts-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 1rem;
+      margin-bottom: 1rem;
+    }
+
+    @media (max-width: 860px) {
+      .charts-grid { grid-template-columns: 1fr; }
+    }
+
+    canvas { width: 100%; height: 210px; display: block; border-radius: 8px; }
+
+    .mcq-option {
+      display: block;
+      width: 100%;
+      text-align: left;
+      padding: 0.5rem 0.7rem;
+      margin-top: 0.4rem;
+      border-radius: 7px;
+      border: 1px solid var(--border);
+      background: var(--bg-card);
+      color: var(--text-main);
+      font-size: 0.76rem;
+      cursor: pointer;
+    }
+    .mcq-option:hover { border-color: var(--sky); }
+    .mcq-correct { border-color: var(--emerald) !important; background: rgba(52, 211, 153, 0.15) !important; }
+    .mcq-wrong { border-color: var(--rose) !important; background: rgba(251, 113, 133, 0.15) !important; }
+
+    .pulse-dash {
+      stroke-dasharray: 6 6;
+      animation: flowAnim 1s linear infinite;
+    }
+    @keyframes flowAnim { to { stroke-dashoffset: -24; } }
+
+    .blockade-badge { transition: opacity 0.2s; }
+
+    footer {
+      background: var(--bg-card);
+      border-top: 1px solid var(--border);
+      padding: 0.85rem 1.25rem;
+      margin-top: 1rem;
+    }
+    .footer-inner {
+      max-width: 1440px;
+      margin: 0 auto;
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      align-items: center;
+      gap: 0.5rem;
+      font-size: 0.78rem;
+    }
+  </style>
+</head>
+<body>
+  <header>
+    <div class="header-inner">
+      <div class="brand">
+        <div class="logo-box" aria-hidden="true">
+          <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M3 12h4l2.5-7 5 14 2.5-7h4" />
+          </svg>
+        </div>
+        <div>
+          <div class="title-row">
+            <h1 id="ui-title">Simulador SRAA y Hemodinámica Renal</h1>
+            <span class="badge">MEDICAL LAB • 0-DEPS • AGPL-3.0</span>
+          </div>
+          <p class="motto">«Tecnósfera al servicio de la Biósfera.» — «La Paz Es El Camino.»</p>
+        </div>
+      </div>
+
+      <div class="toolbar">
+        <a class="btn" href="https://github.com/amurlaniakea/RAAS-Renal-Hemodynamics-Lab" target="_blank" rel="noopener noreferrer">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor"><path d="M12 2C6.48 2 2 6.58 2 12.26c0 4.53 2.87 8.37 6.84 9.73.5.09.68-.22.68-.49 0-.24-.01-.89-.01-1.74-2.78.62-3.37-1.37-3.37-1.37-.45-1.18-1.11-1.5-1.11-1.5-.91-.64.07-.63.07-.63 1 .07 1.53 1.05 1.53 1.05.89 1.56 2.34 1.11 2.91.85.09-.66.35-1.11.63-1.37-2.22-.26-4.56-1.14-4.56-5.07 0-1.12.39-2.03 1.03-2.75-.1-.26-.45-1.3.1-2.71 0 0 .84-.28 2.75 1.05A9.38 9.38 0 0112 6.84c.85 0 1.71.12 2.51.35 1.91-1.33 2.75-1.05 2.75-1.05.55 1.41.2 2.45.1 2.71.64.72 1.03 1.63 1.03 2.75 0 3.94-2.34 4.81-4.57 5.06.36.32.68.94.68 1.9 0 1.37-.01 2.47-.01 2.81 0 .27.18.59.69.49A10.27 10.27 0 0022 12.26C22 6.58 17.52 2 12 2z"/></svg>
+          <span>GitHub</span>
+        </a>
+
+        <button id="btn-export-csv" class="btn btn-export" type="button">⬇ Export CSV</button>
+        <button id="btn-export-json" class="btn btn-export" type="button">⬇ Export JSON</button>
+
+        <select id="lang-select" class="btn" aria-label="Language selector">
+          <option value="es">ES • Español</option>
+          <option value="fr">FR • Français</option>
+          <option value="en">EN • English</option>
+        </select>
+
+        <button id="theme-toggle" class="btn" type="button">☀️ <span id="ui-theme">Light</span></button>
+        <button id="play-toggle" class="btn btn-primary" type="button">⏸ <span id="ui-play">Pausar</span></button>
+      </div>
+    </div>
+  </header>
+
+  <main>
+    <!-- LEFT SIDEBAR: PHYSIOLOGICAL INPUTS & CLINICAL CASES -->
+    <aside style="display:flex; flex-direction:column; gap:1rem;">
+      <section class="card">
+        <div class="sec-title">
+          <span id="ui-sec-params">Parámetros Fisiológicos y Fármacos</span>
+          <span id="sim-time" class="mono" style="color:var(--text-muted); font-size:0.72rem;">t = 0.0 s</span>
+        </div>
+
+        <div class="control-group">
+          <div class="control-header">
+            <label id="lbl-vol" for="in-vol">Volemia Efectiva (L)</label>
+            <span id="val-vol" class="mono" style="color:var(--sky); font-weight:700;">5.00 L</span>
+          </div>
+          <input id="in-vol" type="range" min="2.5" max="6.5" step="0.05" value="5.0" />
+        </div>
+
+        <div class="control-group">
+          <div class="control-header">
+            <label id="lbl-na" for="in-na">Sodio Plasmático [Na⁺] (mEq/L)</label>
+            <span id="val-na" class="mono" style="color:var(--sky); font-weight:700;">140.0 mEq/L</span>
+          </div>
+          <input id="in-na" type="range" min="125" max="155" step="0.5" value="140.0" />
+        </div>
+
+        <div class="control-group">
+          <div class="control-header">
+            <label id="lbl-ras" for="in-ras">Estenosis Arteria Renal (%)</label>
+            <span id="val-ras" class="mono" style="color:var(--rose); font-weight:700;">0 %</span>
+          </div>
+          <input id="in-ras" type="range" min="0" max="90" step="5" value="0" />
+        </div>
+
+        <hr style="border:none; border-top:1px solid var(--border); margin:0.75rem 0;" />
+
+        <div class="control-group">
+          <div class="control-header">
+            <label id="lbl-acei" for="in-acei">Inhibidor ECA (Enalapril)</label>
+            <span id="val-acei" class="mono" style="color:var(--amber); font-weight:700;">0 %</span>
+          </div>
+          <input id="in-acei" type="range" min="0" max="100" step="5" value="0" />
+        </div>
+
+        <div class="control-group">
+          <div class="control-header">
+            <label id="lbl-arb" for="in-arb">Antagonista ARA-II (Losartán)</label>
+            <span id="val-arb" class="mono" style="color:var(--violet); font-weight:700;">0 %</span>
+          </div>
+          <input id="in-arb" type="range" min="0" max="100" step="5" value="0" />
+        </div>
+
+        <div class="control-group">
+          <div class="control-header">
+            <label id="lbl-diu" for="in-diu">Diurético de Asa / Tiazida</label>
+            <span id="val-diu" class="mono" style="color:var(--emerald); font-weight:700;">0 %</span>
+          </div>
+          <input id="in-diu" type="range" min="0" max="100" step="5" value="0" />
+        </div>
+
+        <div class="control-group">
+          <div class="control-header">
+            <label id="lbl-nsaid" for="in-nsaid">AINE / Inhibidor COX (PGI₂ ↓)</label>
+            <span id="val-nsaid" class="mono" style="color:var(--rose); font-weight:700;">0 %</span>
+          </div>
+          <input id="in-nsaid" type="range" min="0" max="100" step="5" value="0" />
+        </div>
+
+        <label class="toggle-row" for="in-conn">
+          <span id="lbl-conn" style="font-weight:600;">Exceso Primario Aldosterona (Conn)</span>
+          <input id="in-conn" type="checkbox" style="width:16px; height:16px; accent-color:var(--amber);" />
+        </label>
+      </section>
+
+      <!-- CLINICAL CASE VIGNETTES -->
+      <section class="card">
+        <div class="sec-title">
+          <span id="ui-sec-cases">Casos Clínicos Interactivos (6)</span>
+        </div>
+        <div id="case-list" class="case-grid"></div>
+      </section>
+    </aside>
+
+    <!-- RIGHT WORKSPACE: KPIS, DIAGRAMS, CHARTS & PEDAGOGY -->
+    <div style="display:flex; flex-direction:column;">
+      <!-- LIVE TELEMETRY KPIS -->
+      <section class="kpi-grid">
+        <div class="kpi-box">
+          <div class="kpi-lbl">MAP / RPP</div>
+          <div id="kpi-map" class="kpi-val mono" style="color:var(--sky);">93.0 / 93.0</div>
+          <div id="kpi-co-tpr" class="kpi-sub mono">CO 5.0L • TPR 18.6</div>
+        </div>
+        <div class="kpi-box">
+          <div class="kpi-lbl">GFR / FF</div>
+          <div id="kpi-gfr" class="kpi-val mono" style="color:var(--emerald);">125.0 mL/m</div>
+          <div id="kpi-ff" class="kpi-sub mono">FF: 20.0% (Basal)</div>
+        </div>
+        <div class="kpi-box">
+          <div class="kpi-lbl">PGC / NFP</div>
+          <div id="kpi-pgc" class="kpi-val mono" style="color:var(--amber);">60.0 / 18.0</div>
+          <div class="kpi-sub mono">πGC 28 • PBS 14 mmHg</div>
+        </div>
+        <div class="kpi-box">
+          <div class="kpi-lbl">RBF / RPF</div>
+          <div id="kpi-rbf" class="kpi-val mono" style="color:var(--indigo);">1136 / 625</div>
+          <div id="kpi-res" class="kpi-sub mono">Ra 1.00 • Re 1.00</div>
+        </div>
+        <div class="kpi-box">
+          <div class="kpi-lbl">Renin / Ang-II</div>
+          <div id="kpi-raas" class="kpi-val mono" style="color:var(--rose);">1.00x / 1.00x</div>
+          <div id="kpi-aldo" class="kpi-sub mono">Ang-I 1.0x • Aldo 1.0x</div>
+        </div>
+      </section>
+
+      <!-- VISUAL DIAGRAMS: GLOMERULAR POISEUILLE + RAAS CASCADE -->
+      <section class="viz-grid">
+        <!-- Diagram 1: Interactive Glomerulus & Poiseuille Cross-Section -->
+        <div class="card">
+          <div class="sec-title">
+            <span id="ui-diag-glom">Hemodinámica Glomerular y Ley de Poiseuille (R ∝ 1/r⁴)</span>
+            <span id="badge-poiseuille" class="mono" style="font-size:0.7rem; color:var(--emerald);">r_a=1.00 | r_e=1.00</span>
+          </div>
+          <div class="sub-card" style="padding:0.4rem;">
+            <svg id="svg-glomerulus" viewBox="0 0 520 235" style="width:100%; height:auto; display:block;">
+              <defs>
+                <radialGradient id="capGrad" cx="50%" cy="50%" r="50%">
+                  <stop offset="0%" stop-color="#fb7185" stop-opacity="0.7" />
+                  <stop offset="100%" stop-color="#e11d48" stop-opacity="0.2" />
+                </radialGradient>
+                <marker id="mEmerald" viewBox="0 0 10 10" refX="7" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+                  <path d="M 0 1 L 10 5 L 0 9 z" fill="#34d399" />
+                </marker>
+                <marker id="mAmber" viewBox="0 0 10 10" refX="7" refY="5" markerWidth="5" markerHeight="5" orient="auto">
+                  <path d="M 0 1 L 10 5 L 0 9 z" fill="#fbbf24" />
+                </marker>
+              </defs>
+
+              <!-- Bowman's Capsule -->
+              <path d="M 195 36 C 122 36, 122 184, 195 184 L 265 184 C 288 184, 288 158, 265 158 L 208 158 C 162 158, 162 62, 208 62 L 265 62 C 288 62, 288 36, 265 36 Z"
+                    fill="rgba(56, 189, 248, 0.08)" stroke="#38bdf8" stroke-width="2" />
+              <text id="svg-lbl-bowman" x="130" y="24" fill="currentColor" font-size="11" font-weight="600">Cápsula de Bowman (PBS = 14 mmHg)</text>
+
+              <!-- Renal Artery Stenosis Cuff -->
+              <rect id="svg-stenosis-cuff" x="28" y="88" width="26" height="44" rx="4" fill="rgba(251, 113, 133, 0.25)" stroke="#fb7185" stroke-width="2" opacity="0" />
+              <text id="svg-stenosis-txt" x="16" y="79" fill="#fb7185" font-size="10" font-weight="700" opacity="0">ESTENOSIS</text>
+
+              <!-- Afferent Arteriole Lumen (Dynamic stroke-width) -->
+              <line id="svg-aff-lumen" x1="18" y1="110" x2="185" y2="110" stroke="#38bdf8" stroke-width="22" stroke-linecap="round" opacity="0.32" />
+              <line x1="18" y1="110" x2="185" y2="110" stroke="#38bdf8" stroke-width="1.5" stroke-dasharray="4 4" opacity="0.7" />
+              <text id="svg-lbl-aff" x="20" y="142" fill="#38bdf8" font-size="11" font-weight="700">Arteriola Aferente (PGI₂)</text>
+
+              <!-- Glomerular Tuft -->
+              <circle id="svg-tuft" cx="225" cy="110" r="42" fill="url(#capGrad)" stroke="#fb7185" stroke-width="2.5" />
+              <text x="225" y="102" text-anchor="middle" fill="currentColor" font-size="11" font-weight="700">PGC</text>
+              <text id="svg-txt-pgc" x="225" y="118" text-anchor="middle" fill="#fbbf24" font-size="12" font-weight="700">60.0 mmHg</text>
+              <text x="225" y="131" text-anchor="middle" fill="currentColor" font-size="9.5" opacity="0.85">πGC = 28 mmHg</text>
+
+              <!-- Starling Opposing Arrows -->
+              <line x1="225" y1="68" x2="225" y2="48" stroke="#34d399" stroke-width="2.5" marker-end="url(#mEmerald)" />
+              <line x1="242" y1="46" x2="242" y2="66" stroke="#fbbf24" stroke-width="2" marker-end="url(#mAmber)" />
+
+              <!-- Efferent Arteriole Lumen (Dynamic stroke-width) -->
+              <line id="svg-eff-lumen" x1="268" y1="110" x2="495" y2="110" stroke="#fb7185" stroke-width="16" stroke-linecap="round" opacity="0.35" />
+              <line x1="268" y1="110" x2="495" y2="110" stroke="#fb7185" stroke-width="1.5" stroke-dasharray="4 4" opacity="0.7" />
+              <text id="svg-lbl-eff" x="315" y="142" fill="#fb7185" font-size="11" font-weight="700">Arteriola Eferente (AT1R)</text>
+
+              <!-- Animated RBC Particles Group -->
+              <g id="rbc-layer"></g>
+
+              <!-- Ultrafiltration Outflow to Proximal Tubule -->
+              <path d="M 215 154 L 215 204 L 470 204" fill="none" stroke="#34d399" stroke-width="3" class="pulse-dash" marker-end="url(#mEmerald)" />
+              <text id="svg-txt-gfr" x="232" y="222" fill="#34d399" font-size="11.5" font-weight="700">GFR: 125.0 mL/min | NFP: 18.0 mmHg</text>
+            </svg>
+          </div>
+        </div>
+
+        <!-- Diagram 2: Interactive RAAS Cascade & Drug Target Map -->
+        <div class="card">
+          <div class="sec-title">
+            <span id="ui-diag-raas">Cascada Endocrina SRAA y Dianas Farmacológicas</span>
+          </div>
+          <div class="sub-card" style="padding:0.4rem;">
+            <svg viewBox="0 0 380 235" style="width:100%; height:auto; display:block;">
+              <!-- JGA Node -->
+              <rect x="14" y="12" width="155" height="44" rx="8" fill="rgba(56,189,248,0.12)" stroke="#38bdf8" stroke-width="1.5" />
+              <text x="91" y="30" text-anchor="middle" fill="#38bdf8" font-size="10.5" font-weight="700">Aparato Yuxtaglomerular</text>
+              <text id="map-renin" x="91" y="46" text-anchor="middle" fill="currentColor" font-size="10.5" font-weight="600">Renina: 1.00x</text>
+
+              <!-- NSAID Blockade Badge -->
+              <g id="badge-nsaid" class="blockade-badge" opacity="0.15">
+                <rect x="182" y="14" width="184" height="40" rx="8" fill="rgba(251,113,133,0.18)" stroke="#fb7185" stroke-width="1.5" />
+                <text x="274" y="31" text-anchor="middle" fill="#fb7185" font-size="10" font-weight="700">✖ AINE (COX-1/2)</text>
+                <text x="274" y="45" text-anchor="middle" fill="currentColor" font-size="9.5">Bloquea PGI₂ Aferente</text>
+              </g>
+
+              <line x1="91" y1="56" x2="91" y2="78" stroke="#94a3b8" stroke-width="1.8" />
+
+              <!-- Ang I -> ACE -> Ang II -->
+              <rect x="14" y="78" width="155" height="44" rx="8" fill="rgba(251,191,36,0.12)" stroke="#fbbf24" stroke-width="1.5" />
+              <text id="map-angi" x="91" y="96" text-anchor="middle" fill="#fbbf24" font-size="10.5" font-weight="700">Angiotensina I: 1.00x</text>
+              <text x="91" y="112" text-anchor="middle" fill="currentColor" font-size="9.5">ECA Pulmonar / Endotelial</text>
+
+              <!-- ACEi Blockade Badge -->
+              <g id="badge-acei" class="blockade-badge" opacity="0.15">
+                <rect x="182" y="80" width="184" height="40" rx="8" fill="rgba(251,113,133,0.18)" stroke="#fb7185" stroke-width="1.5" />
+                <text x="274" y="97" text-anchor="middle" fill="#fb7185" font-size="10" font-weight="700">✖ IECA (Enalapril)</text>
+                <text x="274" y="111" text-anchor="middle" fill="currentColor" font-size="9.5">Inhibe conversión Ang I → II</text>
+              </g>
+
+              <line x1="91" y1="122" x2="91" y2="144" stroke="#94a3b8" stroke-width="1.8" />
+
+              <!-- Ang II & AT1R -->
+              <rect x="14" y="144" width="155" height="44" rx="8" fill="rgba(251,113,133,0.14)" stroke="#fb7185" stroke-width="1.5" />
+              <text id="map-angii" x="91" y="162" text-anchor="middle" fill="#fb7185" font-size="10.5" font-weight="700">Angiotensina II: 1.00x</text>
+              <text x="91" y="178" text-anchor="middle" fill="currentColor" font-size="9.5">Receptor AT1R (TPR &amp; Re ↑)</text>
+
+              <!-- ARB Blockade Badge -->
+              <g id="badge-arb" class="blockade-badge" opacity="0.15">
+                <rect x="182" y="146" width="184" height="40" rx="8" fill="rgba(167,139,250,0.2)" stroke="#a78bfa" stroke-width="1.5" />
+                <text x="274" y="163" text-anchor="middle" fill="#a78bfa" font-size="10" font-weight="700">✖ ARA-II (Losartán)</text>
+                <text x="274" y="177" text-anchor="middle" fill="currentColor" font-size="9.5">Antagonismo Receptor AT1</text>
+              </g>
+
+              <!-- Aldosterone & Diuretic Bottom Bar -->
+              <rect x="14" y="196" width="215" height="32" rx="7" fill="rgba(52,211,153,0.12)" stroke="#34d399" stroke-width="1.4" />
+              <text id="map-aldo" x="121" y="216" text-anchor="middle" fill="#34d399" font-size="10.2" font-weight="700">Aldosterona: 1.00x (ENaC Na⁺/H₂O)</text>
+
+              <g id="badge-diu" class="blockade-badge" opacity="0.15">
+                <rect x="236" y="196" width="130" height="32" rx="7" fill="rgba(52,211,153,0.2)" stroke="#34d399" stroke-width="1.4" />
+                <text x="301" y="216" text-anchor="middle" fill="#34d399" font-size="9.8" font-weight="700">✖ Diurético (Natriuresis)</text>
+              </g>
+            </svg>
+          </div>
+        </div>
+      </section>
+
+      <!-- FUNCTIONAL MEDICAL CHARTS (TIME SERIES + AUTOREGULATION CURVE) -->
+      <section class="charts-grid">
+        <div class="card">
+          <div class="sec-title">
+            <span id="ui-chart-ts">Telemetría Temporal: MAP (mmHg) &amp; GFR (mL/min)</span>
+            <span id="hover-readout" class="mono" style="font-size:0.68rem; color:var(--amber);">Hover: --</span>
+          </div>
+          <canvas id="canvas-ts"></canvas>
+        </div>
+
+        <div class="card">
+          <div class="sec-title">
+            <span id="ui-chart-auto">Curva de Autorregulación Renal (RPP vs GFR / RBF)</span>
+            <span class="mono" style="font-size:0.68rem; color:var(--sky);">80–160 mmHg</span>
+          </div>
+          <canvas id="canvas-auto"></canvas>
+        </div>
+      </section>
+
+      <!-- DIDACTIC PATHOPHYSIOLOGY & SELF-ASSESSMENT MCQ -->
+      <section class="card">
+        <div class="sec-title">
+          <span id="ui-pedagogy-title">Análisis Fisiopatológico del Caso y Autoevaluación Clínica</span>
+          <span id="active-case-tag" class="badge">Caso 1: Homeostasis Basal</span>
+        </div>
+
+        <div style="display:grid; grid-template-columns: 1.1fr 0.9fr; gap:1rem;">
+          <div class="sub-card">
+            <h3 id="case-heading" style="font-size:0.88rem; font-weight:700; color:var(--sky); margin-bottom:0.4rem;">Homeostasis Hemodinámica Basal</h3>
+            <p id="case-analysis" style="font-size:0.78rem; margin-bottom:0.6rem;"></p>
+            <div style="font-size:0.74rem; padding:0.5rem; border-radius:6px; background:rgba(56,189,248,0.08); border-left:3px solid var(--sky);">
+              <strong id="ui-pearl-lbl">Perla Clínica:</strong> <span id="case-pearl"></span>
+            </div>
+            <p style="font-size:0.68rem; color:var(--text-muted); margin-top:0.6rem;">
+              Ref: Hall &amp; Hall (2021) <em>Guyton &amp; Hall Medical Physiology</em> 14e; Navar et al. (2011) <em>Curr Opin Pharmacol</em> DOI: 10.1016/j.coph.2011.01.009
+            </p>
+          </div>
+
+          <div class="sub-card">
+            <div style="font-size:0.72rem; font-weight:700; color:var(--amber); text-transform:uppercase; margin-bottom:0.3rem;" id="ui-mcq-lbl">Pregunta de Autoevaluación USMLE/MIR</div>
+            <p id="mcq-question" style="font-size:0.78rem; font-weight:600; margin-bottom:0.4rem;"></p>
+            <div id="mcq-options"></div>
+            <p id="mcq-feedback" style="font-size:0.74rem; margin-top:0.5rem; font-weight:500;"></p>
+          </div>
+        </div>
+      </section>
+    </div>
+  </main>
+
+  <footer>
+    <div class="footer-inner">
+      <div style="color:var(--text-muted);">
+        AGPL-3.0-or-later — Pedro Sordo Martínez (amurlaniakea)
+      </div>
+      <div>
+        <a href="https://dev.to/magopredator" target="_blank" rel="noopener noreferrer" style="text-decoration:none; font-weight:700;">
+          <span style="color:#22c55e;">MagoPredator</span> <span style="color:#ef4444;">SPAIN</span>
+        </a>
+      </div>
+    </div>
+  </footer>
+
+  <script>
+    // SPDX-License-Identifier: AGPL-3.0-or-later
+    // Author: Pedro Sordo Martínez (MagoPredator / amurlaniakea)
+
+    const CASES = [
+      {
+        id: "basal",
+        params: { vol: 5.0, na: 140, ras: 0, acei: 0, arb: 0, diu: 0, nsaid: 0, conn: false },
+        es: {
+          name: "1. Homeostasis Basal Normal",
+          heading: "Equilibrio Hemodinámico y Autorregulación Renal",
+          analysis: "Con volemia de 5.0 L y MAP de 93 mmHg, la retroalimentación tubuloglomerular (mácula densa) y el reflejo miogénico mantienen una resistencia aferente (Ra = 1.00) y eferente (Re = 1.00) equilibradas, fijando PGC en 60 mmHg y NFP en 18 mmHg (GFR = 125 mL/min, FF = 20%).",
+          pearl: "Entre 80 y 160 mmHg de presión de perfusión renal, el riñón mantiene constantes RBF y GFR mediante ajustes rápidos de la arteriola aferente.",
+          q: "¿Qué fuerza de Starling glomerular se opone directamente a la presión hidrostática capilar (PGC) junto con la presión de la cápsula de Bowman?",
+          opts: [
+            "La presión oncótica de las proteínas plasmáticas intraglomerulares (πGC ≈ 28 mmHg)",
+            "La presión hidrostática de la vena renal",
+            "La secreción tubular de aldosterona"
+          ],
+          ans: 0,
+          exp: "Correcto: NFP = PGC (60) − PBS (14) − πGC (28) = 18 mmHg."
+        },
+        fr: {
+          name: "1. Homéostasie Basale Normale",
+          heading: "Équilibre Hémodynamique et Autorégulation Rénale",
+          analysis: "Avec une volémie de 5,0 L et une PAM de 93 mmHg, le rétrocontrôle tubuloglomérulaire et le réflexe myogénique maintiennent Ra = 1,00 et Re = 1,00, fixant PGC à 60 mmHg et le DFG à 125 mL/min (FF = 20%).",
+          pearl: "Entre 80 et 160 mmHg de pression de perfusion rénale, le rein stabilise le DSR et le DFG via l'artériole afférente.",
+          q: "Quelle force de Starling s'oppose directement à la pression hydrostatique glomérulaire (PGC) avec la pression capsulaire (PBS) ?",
+          opts: [
+            "La pression oncotique des protéines plasmatiques glomérulaires (πGC ≈ 28 mmHg)",
+            "La pression veineuse rénale",
+            "La sécrétion d'aldostérone"
+          ],
+          ans: 0,
+          exp: "Exact : PNF = PGC (60) − PBS (14) − πGC (28) = 18 mmHg."
+        },
+        en: {
+          name: "1. Normal Basal Homeostasis",
+          heading: "Hemodynamic Equilibrium & Renal Autoregulation",
+          analysis: "At 5.0 L blood volume and 93 mmHg MAP, tubuloglomerular feedback and the myogenic response balance afferent (Ra = 1.00) and efferent (Re = 1.00) resistances, holding PGC at 60 mmHg and NFP at 18 mmHg (GFR = 125 mL/min, FF = 20%).",
+          pearl: "Across renal perfusion pressures of 80–160 mmHg, the kidney keeps RBF and GFR stable primarily via afferent arteriolar adjustments.",
+          q: "Which glomerular Starling force directly opposes glomerular capillary hydrostatic pressure (PGC) alongside Bowman's capsule pressure?",
+          opts: [
+            "Glomerular capillary plasma colloid osmotic pressure (πGC ≈ 28 mmHg)",
+            "Renal vein hydrostatic pressure",
+            "Distal aldosterone secretion"
+          ],
+          ans: 0,
+          exp: "Correct: NFP = PGC (60) − PBS (14) − πGC (28) = 18 mmHg."
+        }
+      },
+      {
+        id: "hemorrhage",
+        params: { vol: 3.7, na: 140, ras: 0, acei: 0, arb: 0, diu: 0, nsaid: 0, conn: false },
+        es: {
+          name: "2. Shock Hemorrágico Agudo (-1.3 L)",
+          heading: "Activación Compensadora Intensa del Eje SRAA",
+          analysis: "La pérdida aguda de volumen reduce el gasto cardíaco y la presión de perfusión renal. Las células yuxtaglomerulares liberan renina (>2.5x), elevando Ang-II y aldosterona. Ang-II aumenta la TPR sistémica y contrae preferentemente la arteriola eferente (Re ↑), elevando la fracción de filtración (FF > 25%) para sostener PGC y GFR.",
+          pearl: "La vasoconstricción eferente mediada por Ang-II permite preservar el GFR incluso cuando el flujo sanguíneo renal (RBF) desciende.",
+          q: "Durante una hemorragia moderada, ¿por qué aumenta la Fracción de Filtración (FF = GFR/RPF)?",
+          opts: [
+            "Porque Ang-II contrae preferentemente la arteriola eferente, reduciendo RPF pero sosteniendo PGC y GFR",
+            "Porque disminuye la concentración de albúmina plasmática",
+            "Porque se inhibe la secreción de renina"
+          ],
+          ans: 0,
+          exp: "Correcto: La resistencia eferente elevada actúa como una presa que mantiene alta la presión intraglomerular."
+        },
+        fr: {
+          name: "2. Choc Hémorragique Aigu (-1,3 L)",
+          heading: "Activation Compensatrice Intense du SRAA",
+          analysis: "La perte volémique réduit le débit cardiaque et active massivement la rénine (>2,5x) et l'Ang-II. L'Ang-II augmente la RPT et contracte préférentiellement l'artériole efférente (Re ↑), augmentant la fraction de filtration (FF > 25%) pour préserver le DFG.",
+          pearl: "La vasoconstriction efférente due à l'Ang-II maintient le DFG malgré la chute du débit sanguin rénal.",
+          q: "Lors d'une hémorragie modérée, pourquoi la Fraction de Filtration (FF = DFG/DPR) augmente-t-elle ?",
+          opts: [
+            "L'Ang-II contracte préférentiellement l'artériole efférente, maintenant PGC et DFG malgré la baisse du DPR",
+            "La pression oncotique chute brusquement",
+            "La sécrétion de rénine est supprimée"
+          ],
+          ans: 0,
+          exp: "Exact : La résistance efférente élevée soutient la pression hydrostatique glomérulaire."
+        },
+        en: {
+          name: "2. Acute Hemorrhagic Shock (-1.3 L)",
+          heading: "Intense Compensatory RAAS Activation",
+          analysis: "Acute volume loss lowers cardiac output and renal perfusion pressure. Juxtaglomerular cells surge renin (>2.5x), elevating Ang-II and aldosterone. Ang-II raises systemic TPR and preferentially constricts the efferent arteriole (Re ↑), raising filtration fraction (FF > 25%) to preserve PGC and GFR.",
+          pearl: "Ang-II-mediated efferent constriction preserves GFR even as renal blood flow (RBF) falls.",
+          q: "During moderate hemorrhage, why does Filtration Fraction (FF = GFR/RPF) increase?",
+          opts: [
+            "Ang-II preferentially constricts the efferent arteriole, reducing RPF while sustaining PGC and GFR",
+            "Plasma oncotic pressure drops acutely",
+            "Renin secretion is suppressed"
+          ],
+          ans: 0,
+          exp: "Correct: Elevated efferent resistance acts like a dam downstream of the glomerulus to preserve PGC."
+        }
+      },
+      {
+        id: "dehydration",
+        params: { vol: 4.2, na: 151, ras: 0, acei: 0, arb: 0, diu: 0, nsaid: 0, conn: false },
+        es: {
+          name: "3. Deshidratación Hipertónica",
+          heading: "Hipovolemia con Hipernatremia ([Na⁺] = 151 mEq/L)",
+          analysis: "La pérdida de agua libre contrae la volemia (4.2 L) y eleva la concentración plasmática de Na⁺. Aunque la carga filtrada de Na⁺ en la mácula densa modula parcialmente la renina, el estímulo barorreceptor hipovolémico prevalece, activando aldosterona y ADH para restaurar el volumen extracelular.",
+          pearl: "El sensor de volumen efectivo siempre tiene prioridad fisiológica sobre la osmolaridad cuando existe contracción del espacio intravascular.",
+          q: "¿Qué efecto tiene la aldosterona en el túbulo colector cortical?",
+          opts: [
+            "Aumenta la expresión de canales epiteliales de sodio (ENaC) y bombas Na⁺/K⁺-ATPasa basolaterales",
+            "Bloquea la reabsorción de agua en el asa descendente de Henle",
+            "Dilata directamente la arteriola aferente"
+          ],
+          ans: 0,
+          exp: "Correcto: La aldosterona promueve la reabsorción de Na⁺ y agua junto con la excreción de K⁺ e H⁺."
+        },
+        fr: {
+          name: "3. Déshydratation Hypertonique",
+          heading: "Hypovolémie avec Hypernatrémie ([Na⁺] = 151 mmol/L)",
+          analysis: "La perte d'eau libre contracte la volémie (4,2 L) et élève la natrémie. Le stimulus barorécepteur hypovolémique prédomine, activant l'aldostérone pour restaurer le volume extracellulaire.",
+          pearl: "La défense du volume efficace prime toujours sur l'osmorégulation en cas d'hypovolémie.",
+          q: "Quel est l'effet principal de l'aldostérone sur le tube collecteur cortical ?",
+          opts: [
+            "Augmentation des canaux ENaC apicaux et de la pompe Na⁺/K⁺-ATPase basolatérale",
+            "Inhibition de l'aquaporine-2",
+            "Vasodilatation afférente directe"
+          ],
+          ans: 0,
+          exp: "Exact : L'aldostérone stimule la réabsorption de Na⁺/H₂O et la sécrétion de K⁺."
+        },
+        en: {
+          name: "3. Hypertonic Dehydration",
+          heading: "Hypovolemia with Hypernatremia ([Na⁺] = 151 mEq/L)",
+          analysis: "Pure water loss contracts blood volume (4.2 L) and concentrates plasma Na⁺. While higher macula densa Na⁺ load partially dampens renin, baroreceptor hypovolemic drive predominates, activating aldosterone to restore extracellular volume.",
+          pearl: "Effective circulating volume defense overrides osmoregulation whenever intravascular volume is depleted.",
+          q: "What is the primary action of aldosterone on principal cells of the cortical collecting duct?",
+          opts: [
+            "Upregulates apical ENaC sodium channels and basolateral Na⁺/K⁺-ATPase pumps",
+            "Blocks water permeability in the descending limb of Henle",
+            "Directly dilates the afferent arteriole"
+          ],
+          ans: 0,
+          exp: "Correct: Aldosterone drives Na⁺ and water retention alongside K⁺ and H⁺ excretion."
+        }
+      },
+      {
+        id: "ras_acei",
+        params: { vol: 5.0, na: 140, ras: 75, acei: 90, arb: 0, diu: 0, nsaid: 0, conn: false },
+        es: {
+          name: "4. Estenosis Arteria Renal + IECA",
+          heading: "Fracaso Renal Hemodinámico por Pérdida de Tono Eferente",
+          analysis: "Una estenosis del 75% cae drásticamente la presión de perfusión posestenótica (RPP). El riñón depende críticamente de la vasoconstricción eferente por Ang-II para sostener PGC. Al administrar un IECA al 90%, cae Re, colapsa PGC (<45 mmHg) y el GFR cae bruscamente (<60 mL/min).",
+          pearl: "Los IECA y ARA-II están contraindicados en estenosis bilateral de arteria renal o en riñón único estenótico.",
+          q: "¿Por qué un IECA precipita insuficiencia renal aguda en pacientes con estenosis bilateral de arteria renal?",
+          opts: [
+            "Porque elimina la vasoconstricción eferente mediada por Ang-II que sostenía la presión intraglomerular (PGC)",
+            "Porque provoca vasoconstricción severa de la arteriola aferente",
+            "Porque aumenta la presión oncótica intraglomerular a 60 mmHg"
+          ],
+          ans: 0,
+          exp: "Correcto: Sin Ang-II, la arteriola eferente se dilata y la presión hidrostática glomerular cae por debajo del umbral de filtración."
+        },
+        fr: {
+          name: "4. Sténose Artère Rénale + IEC",
+          heading: "Insuffisance Rénale Hémodynamique par Perte du Tonus Efférent",
+          analysis: "Une sténose à 75% chute la pression de perfusion rénale (RPP). Le rein dépend de l'Ang-II pour contracter l'artériole efférente et maintenir PGC. L'IEC dilate l'artériole efférente (Re ↓), effondrant PGC et le DFG.",
+          pearl: "Les IEC et ARA-II sont contre-indiqués en cas de sténose bilatérale des artères rénales.",
+          q: "Pourquoi un IEC provoque-t-il une chute aiguë du DFG lors d'une sténose bilatérale des artères rénales ?",
+          opts: [
+            "Il supprime la vasoconstriction efférente médiée par l'Ang-II qui maintenait la PGC",
+            "Il provoque un spasme de l'artériole afférente",
+            "Il augmente la pression capsulaire de Bowman"
+          ],
+          ans: 0,
+          exp: "Exact : La vasodilatation efférente effondre la pression nette de filtration."
+        },
+        en: {
+          name: "4. Renal Artery Stenosis + ACEi",
+          heading: "Hemodynamic Renal Failure from Loss of Efferent Tone",
+          analysis: "A 75% stenosis markedly reduces post-stenotic renal perfusion pressure (RPP). Glomerular filtration relies critically on Ang-II-mediated efferent constriction. Adding a 90% ACE inhibitor dilates the efferent arteriole (Re ↓), collapsing PGC and acutely dropping GFR.",
+          pearl: "ACE inhibitors and ARBs are contraindicated in bilateral renal artery stenosis or stenosis in a solitary kidney.",
+          q: "Why does an ACE inhibitor precipitate an acute GFR drop in bilateral renal artery stenosis?",
+          opts: [
+            "It abolishes Ang-II-mediated efferent arteriolar constriction needed to maintain PGC",
+            "It causes severe afferent arteriolar vasoconstriction",
+            "It raises glomerular oncotic pressure above 55 mmHg"
+          ],
+          ans: 0,
+          exp: "Correct: Efferent dilation drains glomerular pressure when inflow pressure is fixed low by stenosis."
+        }
+      },
+      {
+        id: "triple_whammy",
+        params: { vol: 4.1, na: 136, ras: 0, acei: 85, arb: 0, diu: 75, nsaid: 85, conn: false },
+        es: {
+          name: "5. «Triple Whammy» (IECA + Diurético + AINE)",
+          heading: "Doble Pinza Hemodinámica Glomerular y Depleción de Volumen",
+          analysis: "El diurético reduce la volemia; el AINE inhibe COX-1/2 bloqueando las prostaglandinas vasodilatadoras aferentes (Ra ↑↑, menor entrada de sangre); y el IECA bloquea Ang-II dilatando la salida eferente (Re ↓↓). Resultado: caída crítica de PGC y NFP con fracaso renal prerrenal/hemodinámico.",
+          pearl: "La combinación IECA/ARA-II + Diurético + AINE es una de las causas farmacológicas más frecuentes de lesión renal aguda prevenible.",
+          q: "En el fenómeno «Triple Whammy», ¿cómo alteran los AINE la hemodinámica glomerular?",
+          opts: [
+            "Inhiben la síntesis de prostaglandinas (PGI₂/PGE₂), provocando vasoconstricción de la arteriola aferente (Ra ↑)",
+            "Bloquean los receptores AT1 en la arteriola eferente",
+            "Aumentan el coeficiente de ultrafiltración glomerular (Kf)"
+          ],
+          ans: 0,
+          exp: "Correcto: Sin prostaglandinas vasodilatadoras, aumenta Ra y disminuye el flujo plasmático hacia el glomérulo."
+        },
+        fr: {
+          name: "5. « Triple Whammy » (IEC + Diurétique + AINS)",
+          heading: "Double Blocage Hémodynamique Glomérulaire",
+          analysis: "Le diurétique réduit la volémie ; l'AINS bloque les prostaglandines vasodilatatrices afférentes (Ra ↑↑) ; l'IEC dilate l'artériole efférente (Re ↓↓). La pression PGC s'effondre.",
+          pearl: "L'association IEC/ARA-II + Diurétique + AINS est une cause majeure d'insuffisance rénale aiguë iatrogène.",
+          q: "Dans le « Triple Whammy », quel est l'effet hémodynamique direct de l'AINS ?",
+          opts: [
+            "Inhibition des prostaglandines (PGI₂), entraînant une vasoconstriction de l'artériole afférente (Ra ↑)",
+            "Blocage direct de l'aldostérone",
+            "Dilatation de l'artériole efférente"
+          ],
+          ans: 0,
+          exp: "Exact : L'augmentation de Ra réduit l'entrée sanguine dans le capillaire glomérulaire."
+        },
+        en: {
+          name: "5. 'Triple Whammy' (ACEi + Diuretic + NSAID)",
+          heading: "Dual Glomerular Inflow/Outflow Hemodynamic Compromise",
+          analysis: "The diuretic depletes volume; the NSAID inhibits COX-mediated vasodilatory prostaglandins, constricting the afferent arteriole (Ra ↑↑); and the ACEi dilates the efferent arteriole (Re ↓↓). Together they collapse PGC and NFP.",
+          pearl: "Concurrent use of an ACEi/ARB, diuretic, and NSAID is a classic preventable cause of drug-induced acute kidney injury.",
+          q: "In the 'Triple Whammy' interaction, how do NSAIDs impair glomerular hemodynamics?",
+          opts: [
+            "They inhibit prostaglandin synthesis (PGI₂/PGE₂), causing afferent arteriolar vasoconstriction (Ra ↑)",
+            "They block AT1 receptors on the efferent arteriole",
+            "They directly increase glomerular filtration coefficient (Kf)"
+          ],
+          ans: 0,
+          exp: "Correct: Loss of prostaglandin-mediated afferent vasodilation restricts glomerular inflow."
+        }
+      },
+      {
+        id: "conn",
+        params: { vol: 5.8, na: 146, ras: 0, acei: 0, arb: 0, diu: 0, nsaid: 0, conn: true },
+        es: {
+          name: "6. Síndrome de Conn (Hiperaldosteronismo 1º)",
+          heading: "Hipertensión Volumen-Dependiente con Renina Suprimida",
+          analysis: "La secreción autónoma de aldosterona retiene Na⁺ y agua, expandiendo la volemia (5.8 L) y elevando MAP (>115 mmHg). La hipervolemia y alta presión de perfusión ejercen retroalimentación negativa intensa sobre el aparato yuxtaglomerular, suprimiendo la renina (<0.25x).",
+          pearl: "Un cociente Aldosterona / Actividad de Renina Plasmática (ARR) muy elevado es la prueba de cribado clave para el hiperaldosteronismo primario.",
+          q: "¿Cómo se encuentran la renina plasmática y la presión arterial en el Síndrome de Conn?",
+          opts: [
+            "Hipertensión arterial con actividad de renina plasmática marcadamente suprimida por retroalimentación negativa",
+            "Hipotensión arterial con renina muy elevada",
+            "Hipertensión arterial con renina y Ang-II extremadamente altas"
+          ],
+          ans: 0,
+          exp: "Correcto: La expansión de volumen inhibe fisiológicamente la secreción de renina yuxtaglomerular."
+        },
+        fr: {
+          name: "6. Syndrome de Conn (Hyperaldostéronisme 1aire)",
+          heading: "Hypertension Volodépendante avec Rénine Supprimée",
+          analysis: "La sécrétion autonome d'aldostérone retient le Na⁺ et l'eau, augmentant la volémie (5,8 L) et la PAM (>115 mmHg). L'hypervolémie inhibe fortement l'appareil juxtaglomérulaire, supprimant la rénine (<0,25x).",
+          pearl: "Un rapport Aldostérone / Rénine plasmatique élevé oriente vers un hyperaldostéronisme primaire.",
+          q: "Quel est le profil hormonal typique du syndrome de Conn ?",
+          opts: [
+            "Hypertension artérielle avec rénine plasmatique supprimée par rétrocontrôle négatif",
+            "Hypotension avec rénine élevée",
+            "Hypertension avec Ang-II très élevée"
+          ],
+          ans: 0,
+          exp: "Exact : L'expansion volémique freine la libération de rénine."
+        },
+        en: {
+          name: "6. Conn's Syndrome (Primary Aldosteronism)",
+          heading: "Volume-Dependent Hypertension with Suppressed Renin",
+          analysis: "Autonomous aldosterone secretion drives Na⁺ and water retention, expanding blood volume (5.8 L) and raising MAP (>115 mmHg). Volume expansion exerts strong negative feedback on the juxtaglomerular apparatus, suppressing renin (<0.25x).",
+          pearl: "An elevated Plasma Aldosterone-to-Renin Ratio (ARR) is the hallmark screening test for primary aldosteronism.",
+          q: "What is the classic hemodynamic and endocrine profile of Conn's syndrome?",
+          opts: [
+            "Hypertension with markedly suppressed plasma renin due to volume-mediated negative feedback",
+            "Hypotension with elevated plasma renin",
+            "Hypertension with massively elevated Angiotensin II"
+          ],
+          ans: 0,
+          exp: "Correct: Volume expansion inhibits juxtaglomerular renin release."
+        }
+      }
+    ];
+
+    const I18N = {
+      es: {
+        title: "Simulador SRAA y Hemodinámica Renal",
+        themeLight: "Modo Claro",
+        themeDark: "Modo Oscuro",
+        play: "Reanudar",
+        pause: "Pausar",
+        secParams: "Parámetros Fisiológicos y Fármacos",
+        vol: "Volemia Efectiva (L)",
+        na: "Sodio Plasmático [Na⁺] (mEq/L)",
+        ras: "Estenosis Arteria Renal (%)",
+        acei: "Inhibidor ECA (Enalapril)",
+        arb: "Antagonista ARA-II (Losartán)",
+        diu: "Diurético de Asa / Tiazida",
+        nsaid: "AINE / Inhibidor COX (PGI₂ ↓)",
+        conn: "Exceso Primario Aldosterona (Conn)",
+        secCases: "Casos Clínicos Interactivos (6)",
+        diagGlom: "Hemodinámica Glomerular y Ley de Poiseuille (R ∝ 1/r⁴)",
+        diagRaas: "Cascada Endocrina SRAA y Dianas Farmacológicas",
+        chartTs: "Telemetría Temporal: MAP (mmHg) & GFR (mL/min)",
+        chartAuto: "Curva de Autorregulación Renal (RPP vs GFR / RBF)",
+        pedagogyTitle: "Análisis Fisiopatológico del Caso y Autoevaluación Clínica",
+        pearlLbl: "Perla Clínica:",
+        mcqLbl: "Pregunta de Autoevaluación USMLE/MIR",
+        bowman: "Cápsula de Bowman (PBS = 14 mmHg)",
+        aff: "Arteriola Aferente (PGI₂)",
+        eff: "Arteriola Eferente (AT1R)"
+      },
+      fr: {
+        title: "Simulateur SRAA et Hémodynamique Rénale",
+        themeLight: "Mode Clair",
+        themeDark: "Mode Sombre",
+        play: "Reprendre",
+        pause: "Pause",
+        secParams: "Paramètres Physiologiques et Médicaments",
+        vol: "Volémie Effective (L)",
+        na: "Sodium Plasmatique [Na⁺] (mmol/L)",
+        ras: "Sténose Artère Rénale (%)",
+        acei: "Inhibiteur IEC (Énalapril)",
+        arb: "Antagoniste ARA-II (Losartan)",
+        diu: "Diurétique de l'Anse / Thiazidique",
+        nsaid: "AINS / Inhibiteur COX (PGI₂ ↓)",
+        conn: "Excès Primaire Aldostérone (Conn)",
+        secCases: "Cas Cliniques Interactifs (6)",
+        diagGlom: "Hémodynamique Glomérulaire et Loi de Poiseuille (R ∝ 1/r⁴)",
+        diagRaas: "Cascade Endocrinienne SRAA et Cibles Pharmacologiques",
+        chartTs: "Télémétrie Temporelle : PAM (mmHg) & DFG (mL/min)",
+        chartAuto: "Courbe d'Autorégulation Rénale (PPR vs DFG / DSR)",
+        pedagogyTitle: "Analyse Physiopathologique et Auto-évaluation Clinique",
+        pearlLbl: "Perle Clinique :",
+        mcqLbl: "Question d'Auto-évaluation",
+        bowman: "Capsule de Bowman (PBS = 14 mmHg)",
+        aff: "Artériole Afférente (PGI₂)",
+        eff: "Artériole Efférente (AT1R)"
+      },
+      en: {
+        title: "RAAS & Renal Hemodynamics Lab",
+        themeLight: "Light Mode",
+        themeDark: "Dark Mode",
+        play: "Resume",
+        pause: "Pause",
+        secParams: "Physiological & Pharmacological Controls",
+        vol: "Effective Blood Volume (L)",
+        na: "Plasma Sodium [Na⁺] (mEq/L)",
+        ras: "Renal Artery Stenosis (%)",
+        acei: "ACE Inhibitor (Enalapril)",
+        arb: "ARB Antagonist (Losartan)",
+        diu: "Loop / Thiazide Diuretic",
+        nsaid: "NSAID / COX Inhibitor (PGI₂ ↓)",
+        conn: "Primary Aldosterone Excess (Conn)",
+        secCases: "Interactive Clinical Cases (6)",
+        diagGlom: "Glomerular Hemodynamics & Poiseuille's Law (R ∝ 1/r⁴)",
+        diagRaas: "RAAS Endocrine Cascade & Pharmacological Targets",
+        chartTs: "Real-Time Telemetry: MAP (mmHg) & GFR (mL/min)",
+        chartAuto: "Renal Autoregulation Curve (RPP vs GFR / RBF)",
+        pedagogyTitle: "Case Pathophysiology Analysis & Clinical Self-Assessment",
+        pearlLbl: "Clinical Pearl:",
+        mcqLbl: "USMLE / Medical Board Self-Assessment",
+        bowman: "Bowman's Capsule (PBS = 14 mmHg)",
+        aff: "Afferent Arteriole (PGI₂)",
+        eff: "Efferent Arteriole (AT1R)"
+      }
+    };
+
+    const clamp = (v, min, max) => Math.max(min, Math.min(max, v));
+
+    function createInitialState() {
+      return {
+        t: 0,
+        vol: 5.0,
+        na: 140.0,
+        ras: 0,
+        acei: 0,
+        arb: 0,
+        diu: 0,
+        nsaid: 0,
+        conn: false,
+        renin: 1.0,
+        angI: 1.0,
+        angII: 1.0,
+        aldo: 1.0,
+        co: 5.0,
+        tpr: 18.6,
+        map: 93.0,
+        rpp: 93.0,
+        ra: 1.0,
+        re: 1.0,
+        rbf: 1136,
+        rpf: 625,
+        pgc: 60.0,
+        nfp: 18.0,
+        gfr: 125.0,
+        ff: 20.0
+      };
+    }
+
+    function stepModel(state, dt = 0.1) {
+      const s = { ...state };
+      const volDeficit = clamp((5.0 - s.vol) / 5.0, -0.35, 0.75);
+      const naShift = clamp((s.na - 140) / 15, -0.6, 0.6);
+      const rasFrac = clamp(s.ras / 100, 0, 0.9);
+      const aceEff = clamp(s.acei / 100, 0, 1) * 0.88;
+      const arbEff = clamp(s.arb / 100, 0, 1) * 0.88;
+      const diuEff = clamp(s.diu / 100, 0, 1);
+      const nsaidEff = clamp(s.nsaid / 100, 0, 1);
+
+      // JGA Renin secretion (suppressed in Conn's primary hyperaldosteronism)
+      let reninTarget = 1.0 + volDeficit * 3.6 + rasFrac * 2.6 - naShift * 0.4 + diuEff * 1.1 + (aceEff + arbEff) * 0.45 - nsaidEff * 0.25;
+      if (s.conn) reninTarget = 0.18;
+      reninTarget = clamp(reninTarget, 0.12, 5.5);
+      s.renin += (reninTarget - s.renin) * clamp(dt * 1.4, 0, 1);
+
+      // Angiotensin I & II
+      s.angI = clamp(s.renin * (1 + aceEff * 0.35), 0.1, 6.0);
+      const angIITarget = clamp(s.renin * (1 - aceEff) * (1 - arbEff), 0.06, 4.5);
+      s.angII += (angIITarget - s.angII) * clamp(dt * 1.6, 0, 1);
+
+      // Aldosterone
+      const aldoTarget = s.conn ? 3.6 : clamp(0.55 + s.angII * 0.75 + naShift * 0.3, 0.12, 4.2);
+      s.aldo += (aldoTarget - s.aldo) * clamp(dt * 1.1, 0, 1);
+
+      // Systemic Hemodynamics
+      s.tpr = clamp(18.6 * (0.72 + s.angII * 0.34 + volDeficit * 0.22), 9.5, 42.0);
+      s.co = clamp(5.0 * (s.vol / 5.0) * (1 - diuEff * 0.08), 2.0, 9.2);
+      s.map = clamp(s.co * s.tpr, 42, 180);
+
+      // Post-stenotic Renal Perfusion Pressure (RPP)
+      s.rpp = clamp(s.map * (1 - rasFrac * 0.62), 28, 180);
+
+      // Afferent (Ra) & Efferent (Re) Arteriolar Resistance (Poiseuille)
+      // Autoregulation dilates Ra when RPP < 93 unless blocked by NSAID (COX inhibition)
+      const autoDilate = s.rpp < 93 ? (93 - s.rpp) * 0.0085 * (1 - nsaidEff * 0.85) : 0;
+      const autoConstrict = s.rpp > 93 ? (s.rpp - 93) * 0.0075 : 0;
+      const nsaidConstrict = nsaidEff * (0.28 + Math.max(0, volDeficit) * 0.75);
+      s.ra = clamp(1.0 - autoDilate + autoConstrict + nsaidConstrict, 0.45, 2.6);
+
+      // Efferent resistance driven by Ang-II acting on AT1R
+      s.re = clamp(0.62 + s.angII * 0.42, 0.42, 2.6);
+
+      // Renal Blood Flow (RBF) & Renal Plasma Flow (RPF, Hct = 0.45)
+      s.rbf = clamp((s.rpp * 24.4) / (s.ra + s.re), 180, 1800);
+      s.rpf = s.rbf * 0.55;
+
+      // Glomerular Capillary Hydrostatic Pressure (PGC) & Starling NFP
+      s.pgc = clamp(60.0 + (s.rpp - 93.0) * 0.28 - (s.ra - 1.0) * 18.0 + (s.re - 1.0) * 19.5, 24, 92);
+      s.nfp = s.pgc - 14.0 - 28.0; // PBS = 14, piGC = 28
+      s.gfr = clamp(125.0 * (s.nfp / 18.0), 4, 175);
+      s.ff = clamp((s.gfr / Math.max(1, s.rpf)) * 100, 4, 48);
+
+      // Tubular volume feedback
+      const netNaBalance = (s.aldo - 1.0) * 0.85 - diuEff * 2.2;
+      s.vol = clamp(s.vol + netNaBalance * 0.007 * dt, 2.5, 6.5);
+      s.t += dt;
+      return s;
+    }
+
+    let state = createInitialState();
+    let lang = "es";
+    let running = true;
+    let activeCaseIdx = 0;
+    let hoverIdx = -1;
+
+    const history = Array.from({ length: 140 }, (_, i) => ({
+      t: i * 0.1,
+      map: 93.0,
+      gfr: 125.0,
+      rbf: 1136,
+      pgc: 60.0,
+      nfp: 18.0,
+      ff: 20.0,
+      renin: 1.0,
+      angII: 1.0,
+      aldo: 1.0,
+      ra: 1.0,
+      re: 1.0
+    }));
+
+    // Animated Red Blood Cell particles in SVG
+    const rbcs = Array.from({ length: 12 }, (_, i) => ({ pos: i / 12, offset: (i % 3 - 1) * 3.5 }));
+    const $ = (id) => document.getElementById(id);
+
+    function initRbcNodes() {
+      const layer = $("rbc-layer");
+      layer.innerHTML = "";
+      rbcs.forEach((_, idx) => {
+        const c = document.createElementNS("http://www.w3.org/2000/svg", "circle");
+        c.setAttribute("id", `rbc-${idx}`);
+        c.setAttribute("r", "3.2");
+        c.setAttribute("fill", "#fb7185");
+        layer.appendChild(c);
+      });
+    }
+
+    function renderCaseList() {
+      const container = $("case-list");
+      container.innerHTML = "";
+      CASES.forEach((c, idx) => {
+        const btn = document.createElement("button");
+        btn.type = "button";
+        btn.className = `case-btn ${idx === activeCaseIdx ? "active" : ""}`;
+        btn.innerHTML = `<span>${c[lang].name}</span><span style="color:var(--sky); font-size:0.7rem;">→</span>`;
+        btn.addEventListener("click", () => loadClinicalCase(idx));
+        container.appendChild(btn);
+      });
+    }
+
+    function renderCasePedagogy() {
+      const c = CASES[activeCaseIdx][lang];
+      $("active-case-tag").textContent = c.name;
+      $("case-heading").textContent = c.heading;
+      $("case-analysis").textContent = c.analysis;
+      $("case-pearl").textContent = c.pearl;
+      $("mcq-question").textContent = c.q;
+      $("mcq-feedback").textContent = "";
+
+      const optsBox = $("mcq-options");
+      optsBox.innerHTML = "";
+      c.opts.forEach((optText, i) => {
+        const b = document.createElement("button");
+        b.type = "button";
+        b.className = "mcq-option";
+        b.textContent = `${String.fromCharCode(65 + i)}. ${optText}`;
+        b.addEventListener("click", () => {
+          Array.from(optsBox.children).forEach((el, j) => {
+            el.classList.remove("mcq-correct", "mcq-wrong");
+            if (j === c.ans) el.classList.add("mcq-correct");
+            else if (j === i) el.classList.add("mcq-wrong");
+          });
+          $("mcq-feedback").style.color = i === c.ans ? "var(--emerald)" : "var(--rose)";
+          $("mcq-feedback").textContent = c.exp;
+        });
+        optsBox.appendChild(b);
+      });
+    }
+
+    function loadClinicalCase(idx) {
+      activeCaseIdx = idx;
+      const p = CASES[idx].params;
+      $("in-vol").value = p.vol;
+      $("in-na").value = p.na;
+      $("in-ras").value = p.ras;
+      $("in-acei").value = p.acei;
+      $("in-arb").value = p.arb;
+      $("in-diu").value = p.diu;
+      $("in-nsaid").value = p.nsaid;
+      $("in-conn").checked = p.conn;
+      syncInputs();
+      renderCaseList();
+      renderCasePedagogy();
+      updateAllVisuals();
+    }
+
+    function applyLanguage() {
+      const t = I18N[lang];
+      $("ui-title").textContent = t.title;
+      $("ui-theme").textContent = document.documentElement.dataset.theme === "light" ? t.themeDark : t.themeLight;
+      $("ui-play").textContent = running ? t.pause : t.play;
+      $("ui-sec-params").textContent = t.secParams;
+      $("lbl-vol").textContent = t.vol;
+      $("lbl-na").textContent = t.na;
+      $("lbl-ras").textContent = t.ras;
+      $("lbl-acei").textContent = t.acei;
+      $("lbl-arb").textContent = t.arb;
+      $("lbl-diu").textContent = t.diu;
+      $("lbl-nsaid").textContent = t.nsaid;
+      $("lbl-conn").textContent = t.conn;
+      $("ui-sec-cases").textContent = t.secCases;
+      $("ui-diag-glom").textContent = t.diagGlom;
+      $("ui-diag-raas").textContent = t.diagRaas;
+      $("ui-chart-ts").textContent = t.chartTs;
+      $("ui-chart-auto").textContent = t.chartAuto;
+      $("ui-pedagogy-title").textContent = t.pedagogyTitle;
+      $("ui-pearl-lbl").textContent = t.pearlLbl;
+      $("ui-mcq-lbl").textContent = t.mcqLbl;
+      $("svg-lbl-bowman").textContent = t.bowman;
+      $("svg-lbl-aff").textContent = t.aff;
+      $("svg-lbl-eff").textContent = t.eff;
+      renderCaseList();
+      renderCasePedagogy();
+    }
+
+    function syncInputs() {
+      state.vol = parseFloat($("in-vol").value);
+      state.na = parseFloat($("in-na").value);
+      state.ras = parseFloat($("in-ras").value);
+      state.acei = parseFloat($("in-acei").value);
+      state.arb = parseFloat($("in-arb").value);
+      state.diu = parseFloat($("in-diu").value);
+      state.nsaid = parseFloat($("in-nsaid").value);
+      state.conn = $("in-conn").checked;
+    }
+
+    function drawTelemetryChart() {
+      const canvas = $("canvas-ts");
+      const dpr = window.devicePixelRatio || 1;
+      const w = Math.max(280, canvas.clientWidth);
+      const h = 210;
+      canvas.width = w * dpr;
+      canvas.height = h * dpr;
+      const ctx = canvas.getContext("2d");
+      ctx.scale(dpr, dpr);
+      ctx.clearRect(0, 0, w, h);
+
+      const padL = 36, padR = 14, padT = 18, padB = 24;
+      const pw = w - padL - padR;
+      const ph = h - padT - padB;
+      const minV = 0, maxV = 180;
+      const toY = (v) => padT + ph - ((clamp(v, minV, maxV) - minV) / (maxV - minV)) * ph;
+
+      ctx.strokeStyle = getComputedStyle(document.documentElement).getPropertyValue("--grid").trim();
+      ctx.fillStyle = getComputedStyle(document.documentElement).getPropertyValue("--text-muted").trim();
+      ctx.font = "10px monospace";
+
+      [0, 60, 93, 125, 180].forEach((val) => {
+        const y = toY(val);
+        ctx.beginPath();
+        ctx.moveTo(padL, y);
+        ctx.lineTo(w - padR, y);
+        ctx.stroke();
+        ctx.fillText(String(val), 4, y + 3);
+      });
+
+      // Basal Dashed Reference Lines (MAP 93 & GFR 125)
+      ctx.save();
+      ctx.setLineDash([4, 4]);
+      ctx.strokeStyle = "rgba(56, 189, 248, 0.45)";
+      ctx.beginPath(); ctx.moveTo(padL, toY(93)); ctx.lineTo(w - padR, toY(93)); ctx.stroke();
+      ctx.strokeStyle = "rgba(52, 211, 153, 0.45)";
+      ctx.beginPath(); ctx.moveTo(padL, toY(125)); ctx.lineTo(w - padR, toY(125)); ctx.stroke();
+      ctx.restore();
+
+      // MAP Curve (Sky Blue)
+      ctx.strokeStyle = "#38bdf8";
+      ctx.lineWidth = 2.2;
+      ctx.beginPath();
+      history.forEach((pt, i) => {
+        const x = padL + (i / (history.length - 1)) * pw;
+        const y = toY(pt.map);
+        i === 0 ? ctx.moveTo(x, y) : ctx.lineTo(x, y);
+      });
+      ctx.stroke();
+
+      // GFR Curve (Emerald)
+      ctx.strokeStyle = "#34d399";
+      ctx.lineWidth = 2.2;
+      ctx.beginPath();
+      history.forEach((pt, i) => {
+        const x = padL + (i / (history.length - 1)) * pw;
+        const y = toY(pt.gfr);
+        i === 0 ? ctx.moveTo(x, y) : ctx.lineTo(x, y);
+      });
+      ctx.stroke();
+
+      // Hover Crosshair
+      if (hoverIdx >= 0 && hoverIdx < history.length) {
+        const pt = history[hoverIdx];
+        const hx = padL + (hoverIdx / (history.length - 1)) * pw;
+        ctx.strokeStyle = "#fbbf24";
+        ctx.lineWidth = 1;
+        ctx.beginPath();
+        ctx.moveTo(hx, padT);
+        ctx.lineTo(hx, h - padB);
+        ctx.stroke();
+        $("hover-readout").textContent = `t=${pt.t.toFixed(1)}s | MAP:${pt.map.toFixed(1)} | GFR:${pt.gfr.toFixed(1)}`;
+      }
+    }
+
+    function drawAutoregulationChart() {
+      const canvas = $("canvas-auto");
+      const dpr = window.devicePixelRatio || 1;
+      const w = Math.max(280, canvas.clientWidth);
+      const h = 210;
+      canvas.width = w * dpr;
+      canvas.height = h * dpr;
+      const ctx = canvas.getContext("2d");
+      ctx.scale(dpr, dpr);
+      ctx.clearRect(0, 0, w, h);
+
+      const padL = 36, padR = 14, padT = 18, padB = 24;
+      const pw = w - padL - padR;
+      const ph = h - padT - padB;
+      const toX = (rpp) => padL + ((clamp(rpp, 40, 180) - 40) / 140) * pw;
+      const toY = (gfr) => padT + ph - (clamp(gfr, 0, 180) / 180) * ph;
+
+      // Autoregulatory Plateau Band (80 - 160 mmHg)
+      ctx.fillStyle = "rgba(52, 211, 153, 0.07)";
+      ctx.fillRect(toX(80), padT, toX(160) - toX(80), ph);
+
+      ctx.strokeStyle = getComputedStyle(document.documentElement).getPropertyValue("--grid").trim();
+      ctx.fillStyle = getComputedStyle(document.documentElement).getPropertyValue("--text-muted").trim();
+      ctx.font = "10px monospace";
+
+      [40, 80, 120, 160].forEach((p) => {
+        const x = toX(p);
+        ctx.beginPath(); ctx.moveTo(x, padT); ctx.lineTo(x, h - padB); ctx.stroke();
+        ctx.fillText(`${p}`, x - 8, h - 8);
+      });
+
+      [0, 60, 125, 180].forEach((g) => {
+        const y = toY(g);
+        ctx.beginPath(); ctx.moveTo(padL, y); ctx.lineTo(w - padR, y); ctx.stroke();
+        ctx.fillText(`${g}`, 4, y + 3);
+      });
+
+      // Normal Autoregulation Plateau Curve (Dashed Reference)
+      ctx.save();
+      ctx.setLineDash([4, 4]);
+      ctx.strokeStyle = "#94a3b8";
+      ctx.lineWidth = 1.6;
+      ctx.beginPath();
+      for (let p = 40; p <= 180; p += 5) {
+        let g = p < 80 ? (p - 35) * (125 / 45) : (p <= 160 ? 125 + (p - 93) * 0.08 : 130 + (p - 160) * 1.4);
+        const x = toX(p), y = toY(g);
+        p === 40 ? ctx.moveTo(x, y) : ctx.lineTo(x, y);
+      }
+      ctx.stroke();
+      ctx.restore();
+
+      // Active Drug-Shifted Autoregulation Curve
+      ctx.strokeStyle = "#a78bfa";
+      ctx.lineWidth = 2.2;
+      ctx.beginPath();
+      for (let p = 40; p <= 180; p += 5) {
+        const probe = stepModel({ ...state, map: p / Math.max(0.15, 1 - (state.ras / 100) * 0.62) }, 0.01);
+        const x = toX(p), y = toY(probe.gfr);
+        p === 40 ? ctx.moveTo(x, y) : ctx.lineTo(x, y);
+      }
+      ctx.stroke();
+
+      // Current Live Operating Point Marker
+      const cx = toX(state.rpp);
+      const cy = toY(state.gfr);
+      ctx.fillStyle = "#fbbf24";
+      ctx.beginPath();
+      ctx.arc(cx, cy, 5.5, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.strokeStyle = "#050912";
+      ctx.lineWidth = 1.5;
+      ctx.stroke();
+    }
+
+    function updateAllVisuals() {
+      $("sim-time").textContent = `t = ${state.t.toFixed(1)} s`;
+      $("val-vol").textContent = `${state.vol.toFixed(2)} L`;
+      $("val-na").textContent = `${state.na.toFixed(1)} mEq/L`;
+      $("val-ras").textContent = `${state.ras} %`;
+      $("val-acei").textContent = `${state.acei} %`;
+      $("val-arb").textContent = `${state.arb} %`;
+      $("val-diu").textContent = `${state.diu} %`;
+      $("val-nsaid").textContent = `${state.nsaid} %`;
+
+      // KPIs
+      $("kpi-map").textContent = `${state.map.toFixed(1)} / ${state.rpp.toFixed(1)}`;
+      $("kpi-co-tpr").textContent = `CO ${state.co.toFixed(1)}L • TPR ${state.tpr.toFixed(1)}`;
+      $("kpi-gfr").textContent = `${state.gfr.toFixed(1)} mL/m`;
+      $("kpi-ff").textContent = `FF: ${state.ff.toFixed(1)}%`;
+      $("kpi-pgc").textContent = `${state.pgc.toFixed(1)} / ${state.nfp.toFixed(1)}`;
+      $("kpi-rbf").textContent = `${Math.round(state.rbf)} / ${Math.round(state.rpf)}`;
+      $("kpi-res").textContent = `Ra ${state.ra.toFixed(2)} • Re ${state.re.toFixed(2)}`;
+      $("kpi-raas").textContent = `${state.renin.toFixed(2)}x / ${state.angII.toFixed(2)}x`;
+      $("kpi-aldo").textContent = `Ang-I ${state.angI.toFixed(1)}x • Aldo ${state.aldo.toFixed(1)}x`;
+
+      // Poiseuille Radii (r = R^-0.25)
+      const rAff = Math.pow(1 / state.ra, 0.25);
+      const rEff = Math.pow(1 / state.re, 0.25);
+      $("badge-poiseuille").textContent = `r_a=${rAff.toFixed(2)} | r_e=${rEff.toFixed(2)}`;
+      $("svg-aff-lumen").setAttribute("stroke-width", (22 * rAff).toFixed(1));
+      $("svg-eff-lumen").setAttribute("stroke-width", (16 * rEff).toFixed(1));
+
+      // Stenosis Cuff
+      const cuffOp = state.ras > 0 ? clamp(0.35 + state.ras / 120, 0.35, 1) : 0;
+      $("svg-stenosis-cuff").setAttribute("opacity", cuffOp.toFixed(2));
+      $("svg-stenosis-txt").setAttribute("opacity", cuffOp.toFixed(2));
+
+      // Glomerular Tuft & Starling Text
+      $("svg-tuft").setAttribute("r", clamp(42 * (state.pgc / 60), 26, 54).toFixed(1));
+      $("svg-txt-pgc").textContent = `${state.pgc.toFixed(1)} mmHg`;
+      $("svg-txt-gfr").textContent = `GFR: ${state.gfr.toFixed(1)} mL/min | NFP: ${state.nfp.toFixed(1)} mmHg`;
+
+      // RAAS Map Labels & Pharmacological Blockade Badges
+      $("map-renin").textContent = `Renina: ${state.renin.toFixed(2)}x`;
+      $("map-angi").textContent = `Angiotensina I: ${state.angI.toFixed(2)}x`;
+      $("map-angii").textContent = `Angiotensina II: ${state.angII.toFixed(2)}x`;
+      $("map-aldo").textContent = `Aldosterona: ${state.aldo.toFixed(2)}x (ENaC)`;
+
+      $("badge-nsaid").setAttribute("opacity", state.nsaid > 5 ? "1" : "0.18");
+      $("badge-acei").setAttribute("opacity", state.acei > 5 ? "1" : "0.18");
+      $("badge-arb").setAttribute("opacity", state.arb > 5 ? "1" : "0.18");
+      $("badge-diu").setAttribute("opacity", state.diu > 5 ? "1" : "0.18");
+
+      drawTelemetryChart();
+      drawAutoregulationChart();
+    }
+
+    function animateRbcs(dt) {
+      const speed = clamp(state.rbf / 1136, 0.15, 2.2) * 0.32 * dt;
+      rbcs.forEach((p, idx) => {
+        p.pos = (p.pos + speed) % 1;
+        const x = 22 + p.pos * 468;
+        const wave = x > 185 && x < 268 ? Math.sin(p.pos * Math.PI * 6) * 14 : p.offset;
+        const node = $(`rbc-${idx}`);
+        if (node) {
+          node.setAttribute("cx", x.toFixed(1));
+          node.setAttribute("cy", (110 + wave).toFixed(1));
+        }
+      });
+    }
+
+    function triggerDownload(filename, content, mime) {
+      const blob = new Blob([content], { type: mime });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = filename;
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      URL.revokeObjectURL(url);
+    }
+
+    $("btn-export-csv").addEventListener("click", () => {
+      const headers = ["t_s", "MAP_mmHg", "GFR_mL_min", "RBF_mL_min", "PGC_mmHg", "NFP_mmHg", "FF_pct", "Renin_x", "AngII_x", "Aldosterone_x", "Ra", "Re"];
+      const rows = history.map((r) => [
+        r.t.toFixed(2), r.map.toFixed(2), r.gfr.toFixed(2), r.rbf.toFixed(1),
+        r.pgc.toFixed(2), r.nfp.toFixed(2), r.ff.toFixed(2), r.renin.toFixed(3),
+        r.angII.toFixed(3), r.aldo.toFixed(3), r.ra.toFixed(3), r.re.toFixed(3)
+      ].join(","));
+      triggerDownload(`RAAS-Lab-${CASES[activeCaseIdx].id}.csv`, [headers.join(","), ...rows].join("\n"), "text/csv;charset=utf-8");
+    });
+
+    $("btn-export-json").addEventListener("click", () => {
+      const payload = {
+        repository: "https://github.com/amurlaniakea/RAAS-Renal-Hemodynamics-Lab",
+        author: "Pedro Sordo Martínez (MagoPredator / amurlaniakea)",
+        license: "AGPL-3.0-or-later",
+        exportedAt: new Date().toISOString(),
+        clinicalCase: CASES[activeCaseIdx][lang].name,
+        parameters: CASES[activeCaseIdx].params,
+        currentState: state,
+        telemetry: history
+      };
+      triggerDownload(`RAAS-Lab-${CASES[activeCaseIdx].id}.json`, JSON.stringify(payload, null, 2), "application/json");
+    });
+
+    ["in-vol", "in-na", "in-ras", "in-acei", "in-arb", "in-diu", "in-nsaid", "in-conn"].forEach((id) => {
+      $(id).addEventListener("input", () => {
+        syncInputs();
+        updateAllVisuals();
+      });
+    });
+
+    $("lang-select").addEventListener("change", (e) => {
+      lang = e.target.value;
+      applyLanguage();
+      updateAllVisuals();
+    });
+
+    $("theme-toggle").addEventListener("click", () => {
+      const isLight = document.documentElement.dataset.theme === "light";
+      document.documentElement.dataset.theme = isLight ? "" : "light";
+      $("theme-toggle").firstChild.textContent = isLight ? "☀️ " : "🌙 ";
+      applyLanguage();
+      updateAllVisuals();
+    });
+
+    $("play-toggle").addEventListener("click", () => {
+      running = !running;
+      $("play-toggle").firstChild.textContent = running ? "⏸ " : "▶ ";
+      applyLanguage();
+    });
+
+    $("canvas-ts").addEventListener("mousemove", (e) => {
+      const rect = e.target.getBoundingClientRect();
+      const ratio = clamp((e.clientX - rect.left - 36) / Math.max(1, rect.width - 50), 0, 1);
+      hoverIdx = Math.round(ratio * (history.length - 1));
+      drawTelemetryChart();
+    });
+
+    $("canvas-ts").addEventListener("mouseleave", () => {
+      hoverIdx = -1;
+      $("hover-readout").textContent = "Hover: --";
+      drawTelemetryChart();
+    });
+
+    let lastTs = performance.now();
+    function loop(now) {
+      const dt = Math.min(0.25, (now - lastTs) / 1000);
+      lastTs = now;
+      if (running) {
+        syncInputs();
+        state = stepModel(state, 0.12);
+        $("in-vol").value = state.vol.toFixed(2);
+        history.push({
+          t: state.t,
+          map: state.map,
+          gfr: state.gfr,
+          rbf: state.rbf,
+          pgc: state.pgc,
+          nfp: state.nfp,
+          ff: state.ff,
+          renin: state.renin,
+          angII: state.angII,
+          aldo: state.aldo,
+          ra: state.ra,
+          re: state.re
+        });
+        if (history.length > 160) history.shift();
+        animateRbcs(dt);
+        updateAllVisuals();
+      }
+      requestAnimationFrame(loop);
+    }
+
+    window.addEventListener("resize", updateAllVisuals);
+    initRbcNodes();
+    applyLanguage();
+    loadClinicalCase(0);
+    requestAnimationFrame(loop);
+  </script>
+</body>
+</html>
