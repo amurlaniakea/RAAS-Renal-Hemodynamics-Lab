@@ -1,0 +1,11 @@
+/* SPDX-License-Identifier: AGPL-3.0-or-later | Pedro Sordo Martínez (MagoPredator / amurlaniakea) */
+:root { --bg: #070b14; --panel: #0e1626; --text: #e6eefc; --muted: #8fa3c4; --accent: #38bdf8; --accent2: #34d399; --border: #1e2d48; }
+[data-theme="light"] { --bg: #f4f7fb; --panel: #ffffff; --text: #0f172a; --muted: #475569; --accent: #0284c7; --accent2: #059669; --border: #cbd5e1; }
+body { margin: 0; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; background: var(--bg); color: var(--text); }
+header, footer { padding: 1rem 1.5rem; border-bottom: 1px solid var(--border); background: var(--panel); }
+footer { border-top: 1px solid var(--border); border-bottom: none; display: flex; justify-content: space-between; flex-wrap: wrap; gap: 1rem; }
+main { display: grid; grid-template-columns: 320px 1fr; gap: 1rem; padding: 1rem 1.5rem; } @media (max-width: 900px) { main { grid-template-columns: 1fr; } }
+.card { background: var(--panel); border: 1px solid var(--border); border-radius: 10px; padding: 1rem; } canvas { width: 100%; height: 240px; display: block; }
+label { display: block; margin: 0.6rem 0 0.2rem; font-size: 0.85rem; color: var(--muted); } input[type="range"] { width: 100%; } .row { display: flex; gap: 0.5rem; flex-wrap: wrap; margin-top: 0.75rem; }
+label { display: block; margin: 0.6rem 0 0.2rem; font-size: 0.85rem; color: var(--muted); } input[type="range"] { width: 100%; } .row { display: flex; gap: 0.5rem; flex-wrap: wrap; margin-top: 0.75rem; }
+button, select { background: var(--bg); color: var(--text); border: 1px solid var(--border); padding: 0.4rem 0.7rem; border-radius: 6px; cursor: pointer; } .kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(120px, 1fr)); gap: 0.6rem; margin-bottom: 0.8rem; }
